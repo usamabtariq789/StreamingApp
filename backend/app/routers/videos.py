@@ -35,7 +35,7 @@ def _to_video_out(
     liked_by = doc.get("liked_by", [])
     liked_by_me = bool(current_user and current_user.id in liked_by)
     video_url = None
-    if doc.get("status") == "ready":
+    if doc.get("status") == "published":
         video_url = storage.get_read_url(
             blob_name=doc["blob_name"],
             processed_blob_name=doc.get("processed_blob_name"),
@@ -66,7 +66,7 @@ async def list_videos(
     db: VideoRepository = Depends(get_db_repository),
     storage: StorageService = Depends(get_storage_service),
 ) -> List[VideoOut]:
-    """List ready videos for Guests/Users, own videos when mine=true, or all videos for Admin."""
+    """List published videos for Guests/Users, own videos when mine=true, or all videos for Admin."""
     if all_videos:
         if current_user is None:
             raise HTTPException(
@@ -87,7 +87,7 @@ async def list_videos(
             )
         docs = db.list_videos(q=q, creator_id=current_user.id, status_filter=None)
     else:
-        docs = db.list_videos(q=q, creator_id=None, status_filter="ready")
+        docs = db.list_videos(q=q, creator_id=None, status_filter="published")
     return [_to_video_out(doc, current_user, storage) for doc in docs]
 
 
@@ -195,7 +195,7 @@ async def complete_video_upload(
             {"video_id": video_id, "blob_name": doc["blob_name"]}
         )
     else:
-        updated = db.update_video(video_id, {"status": "ready"})
+        updated = db.update_video(video_id, {"status": "published"})
 
     return _to_video_out(updated or doc, user, storage)
 

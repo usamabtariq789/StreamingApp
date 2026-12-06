@@ -186,7 +186,7 @@ export default function UploadPage() {
                 <span>
                   {stage === 'uploading' && 'Uploading directly to storage...'}
                   {stage === 'finalizing' && 'Finalizing video metadata...'}
-                  {stage === 'done' && 'Ready! Redirecting to feed...'}
+                  {stage === 'done' && 'Published! Redirecting to feed...'}
                 </span>
                 <span className="font-semibold">{progress}%</span>
               </div>

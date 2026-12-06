@@ -69,7 +69,7 @@ def _upload_sample_video(client: TestClient, headers: dict, title: str = "My Cli
 
     comp_res = client.post(f"/api/videos/{data['video_id']}/complete", headers=headers)
     assert comp_res.status_code == 200, comp_res.text
-    assert comp_res.json()["status"] == "ready"
+    assert comp_res.json()["status"] == "published"
     return data["video_id"]
 
 

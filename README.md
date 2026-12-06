@@ -4,7 +4,7 @@
 
 ## Architecture & RBAC (Option B)
 
-- **Guest (unauthenticated):** Browse, search, and watch `ready` videos.
+- **Guest (unauthenticated):** Browse, search, and watch `published` videos.
 - **User (authenticated):** Watch, like/unlike, comment (and delete own comments), upload videos (up to 50 MB via the **Valet Key / SAS URL** pattern), and delete own videos.
 - **Admin (`Admin` role in Entra ID / dev switcher):** Moderate and delete any video or comment.
 

@@ -26,7 +26,7 @@ class VideoRepository(ABC):
         self,
         q: Optional[str] = None,
         creator_id: Optional[str] = None,
-        status_filter: Optional[str] = "ready",
+        status_filter: Optional[str] = "published",
     ) -> List[Dict[str, Any]]:
         """List videos filtered by search query, creator, and status."""
 
@@ -96,7 +96,7 @@ class LocalJsonRepository(VideoRepository):
         self,
         q: Optional[str] = None,
         creator_id: Optional[str] = None,
-        status_filter: Optional[str] = "ready",
+        status_filter: Optional[str] = "published",
     ) -> List[Dict[str, Any]]:
         with self._lock:
             data = self._read_raw()
@@ -236,7 +236,7 @@ class CosmosRepository(VideoRepository):
         self,
         q: Optional[str] = None,
         creator_id: Optional[str] = None,
-        status_filter: Optional[str] = "ready",
+        status_filter: Optional[str] = "published",
     ) -> List[Dict[str, Any]]:
         clauses: List[str] = []
         params: List[Dict[str, Any]] = []

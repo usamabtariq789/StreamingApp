@@ -103,7 +103,7 @@ export default function MyVideosPage() {
                   <h2 className="truncate font-semibold text-white">{v.title}</h2>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      v.status === 'ready'
+                      v.status === 'published'
                         ? 'bg-emerald-500/15 text-emerald-300'
                         : 'bg-amber-500/15 text-amber-300'
                     }`}
