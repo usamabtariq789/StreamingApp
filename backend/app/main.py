@@ -1,8 +1,10 @@
 from pathlib import Path
+import time
 from typing import Dict
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 
 from app.config import Settings, get_settings
@@ -15,6 +17,8 @@ def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
     app = FastAPI(title="ClipStream API", version="0.1.0")
+
+    app.add_middleware(GZipMiddleware, minimum_size=500)
 
     app.add_middleware(
         CORSMiddleware,
@@ -29,13 +33,17 @@ def create_app() -> FastAPI:
             "X-Dev-Role",
             "x-ms-blob-type",
         ],
+        expose_headers=["X-App-Revision", "X-Cache", "X-Process-Time-Ms"],
     )
 
     @app.middleware("http")
-    async def add_revision_header(request: Request, call_next) -> Response:
+    async def add_revision_and_timing_headers(request: Request, call_next) -> Response:
+        start = time.perf_counter()
         response = await call_next(request)
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
         settings_provider = request.app.dependency_overrides.get(get_settings, get_settings)
         response.headers["X-App-Revision"] = settings_provider().APP_REVISION
+        response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
         return response
 
     @app.get("/health")

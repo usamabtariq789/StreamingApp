@@ -10,6 +10,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.config import Settings, get_settings
 from app.main import create_app
+from app.services.cache import TTLCache, get_feed_cache
 from app.services.db import LocalJsonRepository, get_db_repository
 from app.services.storage import LocalStorageService, get_storage_service
 
@@ -28,11 +29,13 @@ def client(tmp_path: Path):
     )
     repo = LocalJsonRepository(tmp_path / "db.json")
     storage = LocalStorageService(tmp_path / "blobs", public_api_base_url="http://testserver")
+    cache = TTLCache(ttl_seconds=30.0)
 
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: test_settings
     app.dependency_overrides[get_db_repository] = lambda: repo
     app.dependency_overrides[get_storage_service] = lambda: storage
+    app.dependency_overrides[get_feed_cache] = lambda: cache
 
     with TestClient(app) as test_client:
         yield test_client
@@ -217,6 +220,8 @@ def test_jwt_register_login_and_admin_rbac(tmp_path: Path):
     app.dependency_overrides[get_storage_service] = lambda: storage
 
     with TestClient(app) as jwt_client:
+        jwt_cache = TTLCache(ttl_seconds=30.0)
+        app.dependency_overrides[get_feed_cache] = lambda: jwt_cache
         # Register regular user
         reg_user = jwt_client.post(
             "/api/auth/register",
@@ -264,3 +269,23 @@ def test_jwt_register_login_and_admin_rbac(tmp_path: Path):
         assert admin_data["user"]["role"] == "admin"
         admin_headers = {"Authorization": f"Bearer {admin_data['access_token']}"}
         assert jwt_client.get("/api/videos/admin/users", headers=admin_headers).status_code == 200
+
+
+def test_feed_cache_hit_miss_and_invalidation(client: TestClient):
+    video_id = _upload_sample_video(client, USER_A, title="Cached Clip")
+
+    first = client.get("/api/videos")
+    assert first.status_code == 200
+    assert first.headers.get("X-Cache") == "MISS"
+    assert first.headers.get("X-Process-Time-Ms") is not None
+
+    second = client.get("/api/videos")
+    assert second.status_code == 200
+    assert second.headers.get("X-Cache") == "HIT"
+
+    # Liking invalidates the feed cache
+    assert client.post(f"/api/videos/{video_id}/like", headers=USER_B).status_code == 200
+
+    third = client.get("/api/videos")
+    assert third.status_code == 200
+    assert third.headers.get("X-Cache") == "MISS"

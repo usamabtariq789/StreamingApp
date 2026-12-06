@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.auth import get_optional_user, require_admin, require_user
 from app.config import Settings, get_settings
@@ -16,6 +16,7 @@ from app.models import (
     VideoInitResponse,
     VideoOut,
 )
+from app.services.cache import TTLCache, get_feed_cache
 from app.services.db import VideoRepository, get_db_repository
 from app.services.storage import StorageService, get_storage_service
 
@@ -58,6 +59,7 @@ def _to_video_out(
 
 @router.get("", response_model=List[VideoOut])
 async def list_videos(
+    response: Response,
     q: Optional[str] = Query(default=None, max_length=100),
     mine: bool = Query(default=False),
     all_videos: bool = Query(default=False),
@@ -65,8 +67,9 @@ async def list_videos(
     current_user: Optional[UserContext] = Depends(get_optional_user),
     db: VideoRepository = Depends(get_db_repository),
     storage: StorageService = Depends(get_storage_service),
+    cache: TTLCache = Depends(get_feed_cache),
 ) -> List[VideoOut]:
-    """List published videos for Guests/Users, own videos when mine=true, or all videos for Admin."""
+    """List published videos for Guests/Users (with Cache-Aside TTL cache), own videos, or all videos for Admin."""
     if all_videos:
         if current_user is None:
             raise HTTPException(
@@ -87,7 +90,15 @@ async def list_videos(
             )
         docs = db.list_videos(q=q, creator_id=current_user.id, status_filter=None)
     else:
-        docs = db.list_videos(q=q, creator_id=None, status_filter="published")
+        cache_key = f"feed:{(q or '').strip().lower()}"
+        cached_docs = cache.get(cache_key)
+        if cached_docs is not None:
+            response.headers["X-Cache"] = "HIT"
+            docs = cached_docs
+        else:
+            docs = db.list_videos(q=q, creator_id=None, status_filter="published")
+            cache.set(cache_key, docs)
+            response.headers["X-Cache"] = "MISS"
     return [_to_video_out(doc, current_user, storage) for doc in docs]
 
 
@@ -175,6 +186,7 @@ async def complete_video_upload(
     db: VideoRepository = Depends(get_db_repository),
     storage: StorageService = Depends(get_storage_service),
     settings: Settings = Depends(get_settings),
+    cache: TTLCache = Depends(get_feed_cache),
 ) -> VideoOut:
     """Mark upload complete after verifying the blob exists in storage."""
     doc = db.get_video(video_id)
@@ -197,6 +209,7 @@ async def complete_video_upload(
     else:
         updated = db.update_video(video_id, {"status": "published"})
 
+    cache.clear()
     return _to_video_out(updated or doc, user, storage)
 
 
@@ -205,11 +218,13 @@ async def toggle_like(
     video_id: str,
     user: UserContext = Depends(require_user),
     db: VideoRepository = Depends(get_db_repository),
+    cache: TTLCache = Depends(get_feed_cache),
 ) -> LikeResponse:
     """Toggle like for the authenticated user on a video."""
     updated = db.toggle_like(video_id, user.id)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video not found.")
+    cache.clear()
     liked_by = updated.get("liked_by", [])
     return LikeResponse(
         video_id=video_id,
@@ -224,6 +239,7 @@ async def add_comment(
     payload: CommentCreate,
     user: UserContext = Depends(require_user),
     db: VideoRepository = Depends(get_db_repository),
+    cache: TTLCache = Depends(get_feed_cache),
 ) -> CommentOut:
     """Post a new comment on a video."""
     if not db.get_video(video_id):
@@ -237,6 +253,7 @@ async def add_comment(
         "created_at": _now_iso(),
     }
     created = db.add_comment(comment_doc)
+    cache.clear()
     return CommentOut(**created)
 
 
@@ -246,6 +263,7 @@ async def delete_comment(
     comment_id: str,
     user: UserContext = Depends(require_user),
     db: VideoRepository = Depends(get_db_repository),
+    cache: TTLCache = Depends(get_feed_cache),
 ) -> Dict[str, str]:
     """Delete a comment (allowed for comment author or Admin)."""
     comment = db.get_comment(video_id, comment_id)
@@ -257,6 +275,7 @@ async def delete_comment(
             detail="Only the comment author or an Admin can delete this comment.",
         )
     db.delete_comment(video_id, comment_id)
+    cache.clear()
     return {"status": "deleted", "comment_id": comment_id}
 
 
@@ -266,6 +285,7 @@ async def delete_video(
     user: UserContext = Depends(require_user),
     db: VideoRepository = Depends(get_db_repository),
     storage: StorageService = Depends(get_storage_service),
+    cache: TTLCache = Depends(get_feed_cache),
 ) -> Dict[str, str]:
     """Delete a video and its blobs (allowed for video creator or Admin)."""
     doc = db.get_video(video_id)
@@ -278,4 +298,5 @@ async def delete_video(
         )
     storage.delete_blob(doc["blob_name"], doc.get("processed_blob_name"))
     db.delete_video(video_id)
+    cache.clear()
     return {"status": "deleted", "video_id": video_id}
