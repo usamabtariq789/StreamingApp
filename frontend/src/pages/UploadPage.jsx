@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { CheckCircle2, Lock, UploadCloud } from 'lucide-react'
 import {
   completeVideoUpload,
@@ -32,7 +32,14 @@ export default function UploadPage() {
           <p className="mt-2 text-sm text-zinc-400">
             Guests can browse and watch videos. Sign in to publish clips to ClipStream.
           </p>
-          {authMode === 'entra' ? (
+          {authMode === 'jwt' ? (
+            <Link
+              to="/login"
+              className="mt-5 inline-block rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-500"
+            >
+              Sign in / Create Account
+            </Link>
+          ) : authMode === 'entra' ? (
             <button
               type="button"
               onClick={loginEntra}

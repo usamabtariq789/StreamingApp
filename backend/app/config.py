@@ -18,9 +18,15 @@ class Settings(BaseSettings):
     )
 
     APP_REVISION: str = "v1-local"
-    AUTH_MODE: str = "dev"  # "dev" | "entra"
+    AUTH_MODE: str = "dev"  # "dev" | "jwt" | "entra"
     DB_MODE: str = "local"  # "local" | "cosmos"
     STORAGE_MODE: str = "local"  # "local" | "azure"
+
+    # OAuth2 / JWT Auth (when AUTH_MODE=jwt)
+    JWT_SECRET_KEY: str = "dev-insecure-secret-change-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 1440
+    ADMIN_EMAILS: str = ""
 
     CORS_ORIGINS: str = "http://localhost:5173"
     MAX_UPLOAD_MB: int = 50
@@ -55,6 +61,11 @@ class Settings(BaseSettings):
     def max_upload_bytes(self) -> int:
         """Maximum allowed upload payload in bytes."""
         return self.MAX_UPLOAD_MB * 1024 * 1024
+
+    @property
+    def admin_email_set(self) -> set:
+        """Return lowercase set of configured Admin emails."""
+        return {e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()}
 
 
 @lru_cache()

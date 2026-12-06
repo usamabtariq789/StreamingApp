@@ -43,6 +43,24 @@ export function fetchAdminUsers(headers = {}) {
   return request('/api/videos/admin/users', { headers })
 }
 
+export function registerUser({ name, email, password }) {
+  return request('/api/auth/register', {
+    method: 'POST',
+    body: { name, email, password },
+  })
+}
+
+export function loginUser({ email, password }) {
+  return request('/api/auth/login', {
+    method: 'POST',
+    body: { email, password },
+  })
+}
+
+export function fetchCurrentUser(headers = {}) {
+  return request('/api/auth/me', { headers })
+}
+
 export function fetchVideoDetail(videoId, headers = {}) {
   return request(`/api/videos/${videoId}`, { headers })
 }

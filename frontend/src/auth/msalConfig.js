@@ -1,4 +1,4 @@
-export const AUTH_MODE = import.meta.env.VITE_AUTH_MODE || 'dev'
+export const AUTH_MODE = import.meta.env.VITE_AUTH_MODE || 'jwt'
 
 export const msalConfig = {
   auth: {

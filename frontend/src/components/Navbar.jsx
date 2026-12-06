@@ -126,7 +126,13 @@ export default function Navbar({ searchQuery, onSearchChange }) {
             </div>
           ) : isAuthenticated ? (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1 text-xs text-zinc-200">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs ${
+                  isAdmin
+                    ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+                    : 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                }`}
+              >
                 {isAdmin && <Shield className="h-3 w-3 text-amber-400" />}
                 {user.name} ({user.role})
               </span>
@@ -139,6 +145,14 @@ export default function Navbar({ searchQuery, onSearchChange }) {
                 Sign out
               </button>
             </div>
+          ) : authMode === 'jwt' ? (
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              Sign in
+            </Link>
           ) : (
             <button
               type="button"

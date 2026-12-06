@@ -113,3 +113,47 @@ class LikeResponse(BaseModel):
     video_id: str
     likes_count: int
     liked_by_me: bool
+
+
+class RegisterRequest(BaseModel):
+    """User registration payload."""
+
+    name: str = Field(..., min_length=1, max_length=80)
+    email: str = Field(..., min_length=3, max_length=120)
+    password: str = Field(..., min_length=6, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if "@" not in cleaned or "." not in cleaned.split("@")[-1]:
+            raise ValueError("Please enter a valid email address.")
+        return cleaned
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Name cannot be empty.")
+        return cleaned
+
+
+class LoginRequest(BaseModel):
+    """User login payload."""
+
+    email: str = Field(..., min_length=3, max_length=120)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class AuthResponse(BaseModel):
+    """OAuth2 Bearer token response."""
+
+    access_token: str
+    token_type: str = "bearer"
+    user: UserContext

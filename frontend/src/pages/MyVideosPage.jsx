@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 import ConfirmModal from '../components/ConfirmModal'
 
 export default function MyVideosPage() {
-  const { isAuthenticated, getAuthHeaders, user } = useAuth()
+  const { isAuthenticated, authMode, getAuthHeaders, user } = useAuth()
   const [videos, setVideos] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -60,6 +60,14 @@ export default function MyVideosPage() {
           <p className="mt-2 text-sm text-zinc-400">
             Sign in to view and manage your uploaded videos.
           </p>
+          {authMode === 'jwt' && (
+            <Link
+              to="/login"
+              className="mt-5 inline-block rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-500"
+            >
+              Sign in / Create Account
+            </Link>
+          )}
         </div>
       </div>
     )

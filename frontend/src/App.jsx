@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import Navbar from './components/Navbar'
 import AdminManagePage from './pages/AdminManagePage'
+import AuthPage from './pages/AuthPage'
 import FeedPage from './pages/FeedPage'
 import MyVideosPage from './pages/MyVideosPage'
 import UploadPage from './pages/UploadPage'
@@ -24,6 +25,7 @@ export default function App() {
               <Route path="/upload" element={<UploadPage />} />
               <Route path="/my-videos" element={<MyVideosPage />} />
               <Route path="/manage" element={<AdminManagePage />} />
+              <Route path="/login" element={<AuthPage />} />
             </Routes>
           </main>
         </div>

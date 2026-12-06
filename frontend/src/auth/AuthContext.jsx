@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { PublicClientApplication } from '@azure/msal-browser'
+import { fetchCurrentUser, loginUser, registerUser } from '../api/client'
 import { AUTH_MODE, loginRequest, msalConfig } from './msalConfig'
 
 const AuthContext = createContext(null)
 
 const DEV_STORAGE_KEY = 'clipstream_dev_identity'
+const JWT_STORAGE_KEY = 'clipstream_jwt_token'
 
 export const DEV_IDENTITIES = {
   guest: null,
@@ -38,10 +40,42 @@ export function AuthProvider({ children }) {
   const [devUser, setDevUser] = useState(() =>
     AUTH_MODE === 'dev' ? loadSavedDevIdentity() : null
   )
+  const [jwtToken, setJwtToken] = useState(() =>
+    AUTH_MODE === 'jwt' ? localStorage.getItem(JWT_STORAGE_KEY) : null
+  )
+  const [jwtUser, setJwtUser] = useState(null)
   const [msalInstance, setMsalInstance] = useState(null)
   const [entraAccount, setEntraAccount] = useState(null)
   const [authReady, setAuthReady] = useState(AUTH_MODE === 'dev')
 
+  // Validate saved JWT token on mount
+  useEffect(() => {
+    if (AUTH_MODE !== 'jwt') return
+    if (!jwtToken) {
+      setAuthReady(true)
+      return
+    }
+    let active = true
+    fetchCurrentUser({ Authorization: `Bearer ${jwtToken}` })
+      .then((profile) => {
+        if (!active) return
+        setJwtUser(profile)
+        setAuthReady(true)
+      })
+      .catch(() => {
+        if (!active) return
+        localStorage.removeItem(JWT_STORAGE_KEY)
+        setJwtToken(null)
+        setJwtUser(null)
+        setAuthReady(true)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [jwtToken])
+
+  // Initialize MSAL if AUTH_MODE=entra
   useEffect(() => {
     if (AUTH_MODE !== 'entra') return
 
@@ -79,6 +113,22 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
+  const loginWithCredentials = useCallback(async (email, password) => {
+    const res = await loginUser({ email, password })
+    localStorage.setItem(JWT_STORAGE_KEY, res.access_token)
+    setJwtToken(res.access_token)
+    setJwtUser(res.user)
+    return res.user
+  }, [])
+
+  const registerWithCredentials = useCallback(async (name, email, password) => {
+    const res = await registerUser({ name, email, password })
+    localStorage.setItem(JWT_STORAGE_KEY, res.access_token)
+    setJwtToken(res.access_token)
+    setJwtUser(res.user)
+    return res.user
+  }, [])
+
   const loginEntra = useCallback(async () => {
     if (!msalInstance) return
     const result = await msalInstance.loginPopup(loginRequest)
@@ -91,6 +141,12 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     if (AUTH_MODE === 'dev') {
       selectDevIdentity('guest')
+      return
+    }
+    if (AUTH_MODE === 'jwt') {
+      localStorage.removeItem(JWT_STORAGE_KEY)
+      setJwtToken(null)
+      setJwtUser(null)
       return
     }
     if (msalInstance) {
@@ -109,6 +165,11 @@ export function AuthProvider({ children }) {
       }
     }
 
+    if (AUTH_MODE === 'jwt') {
+      if (!jwtToken) return {}
+      return { Authorization: `Bearer ${jwtToken}` }
+    }
+
     if (!msalInstance || !entraAccount) return {}
     try {
       const tokenRes = await msalInstance.acquireTokenSilent({
@@ -120,10 +181,11 @@ export function AuthProvider({ children }) {
       const tokenRes = await msalInstance.acquireTokenPopup(loginRequest)
       return { Authorization: `Bearer ${tokenRes.accessToken}` }
     }
-  }, [devUser, entraAccount, msalInstance])
+  }, [devUser, jwtToken, entraAccount, msalInstance])
 
   const user = useMemo(() => {
     if (AUTH_MODE === 'dev') return devUser
+    if (AUTH_MODE === 'jwt') return jwtUser
     if (!entraAccount) return null
     const claims = entraAccount.idTokenClaims || {}
     const roles = claims.roles || []
@@ -133,7 +195,7 @@ export function AuthProvider({ children }) {
       name: entraAccount.name || entraAccount.username || 'ClipStream User',
       role: isAdmin ? 'admin' : 'user',
     }
-  }, [devUser, entraAccount])
+  }, [devUser, jwtUser, entraAccount])
 
   const value = useMemo(
     () => ({
@@ -143,11 +205,22 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === 'admin',
       selectDevIdentity,
+      loginWithCredentials,
+      registerWithCredentials,
       loginEntra,
       logout,
       getAuthHeaders,
     }),
-    [authReady, user, selectDevIdentity, loginEntra, logout, getAuthHeaders]
+    [
+      authReady,
+      user,
+      selectDevIdentity,
+      loginWithCredentials,
+      registerWithCredentials,
+      loginEntra,
+      logout,
+      getAuthHeaders,
+    ]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -195,3 +195,72 @@ def test_admin_manage_endpoints(client: TestClient):
     filtered = filtered_res.json()
     assert len(filtered) == 1
     assert filtered[0]["id"] == vid_a
+
+
+def test_jwt_register_login_and_admin_rbac(tmp_path: Path):
+    jwt_settings = Settings(
+        APP_REVISION="jwt-test",
+        AUTH_MODE="jwt",
+        DB_MODE="local",
+        STORAGE_MODE="local",
+        LOCAL_DATA_DIR=str(tmp_path),
+        PUBLIC_API_BASE_URL="http://testserver",
+        JWT_SECRET_KEY="test-jwt-secret-key-at-least-32-bytes-long",
+        ADMIN_EMAILS="admin@example.com",
+    )
+    repo = LocalJsonRepository(tmp_path / "db.json")
+    storage = LocalStorageService(tmp_path / "blobs", public_api_base_url="http://testserver")
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: jwt_settings
+    app.dependency_overrides[get_db_repository] = lambda: repo
+    app.dependency_overrides[get_storage_service] = lambda: storage
+
+    with TestClient(app) as jwt_client:
+        # Register regular user
+        reg_user = jwt_client.post(
+            "/api/auth/register",
+            json={"name": "Normal User", "email": "user@example.com", "password": "secret123"},
+        )
+        assert reg_user.status_code == 201, reg_user.text
+        user_data = reg_user.json()
+        assert user_data["user"]["role"] == "user"
+        user_headers = {"Authorization": f"Bearer {user_data['access_token']}"}
+
+        # Duplicate email rejected
+        dup = jwt_client.post(
+            "/api/auth/register",
+            json={"name": "Dup", "email": "user@example.com", "password": "secret123"},
+        )
+        assert dup.status_code == 409
+
+        # Wrong password rejected
+        bad_login = jwt_client.post(
+            "/api/auth/login",
+            json={"email": "user@example.com", "password": "wrongpassword"},
+        )
+        assert bad_login.status_code == 401
+
+        # Valid login + /api/auth/me
+        good_login = jwt_client.post(
+            "/api/auth/login",
+            json={"email": "user@example.com", "password": "secret123"},
+        )
+        assert good_login.status_code == 200
+        me_res = jwt_client.get("/api/auth/me", headers=user_headers)
+        assert me_res.status_code == 200
+        assert me_res.json()["email"] == "user@example.com"
+
+        # Regular user blocked from admin endpoint
+        assert jwt_client.get("/api/videos/admin/users", headers=user_headers).status_code == 403
+
+        # Register admin user (matching ADMIN_EMAILS)
+        reg_admin = jwt_client.post(
+            "/api/auth/register",
+            json={"name": "Admin User", "email": "admin@example.com", "password": "admin123"},
+        )
+        assert reg_admin.status_code == 201
+        admin_data = reg_admin.json()
+        assert admin_data["user"]["role"] == "admin"
+        admin_headers = {"Authorization": f"Bearer {admin_data['access_token']}"}
+        assert jwt_client.get("/api/videos/admin/users", headers=admin_headers).status_code == 200

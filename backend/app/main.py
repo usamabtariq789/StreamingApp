@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from app.config import Settings, get_settings
+from app.routers.auth import router as auth_router
 from app.routers.videos import router as videos_router
 from app.services.storage import LocalStorageService, StorageService, get_storage_service
 
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
             "storage_mode": cfg.STORAGE_MODE,
         }
 
+    app.include_router(auth_router)
     app.include_router(videos_router)
 
     @app.put("/api/local-upload/{blob_name}", status_code=status.HTTP_201_CREATED)

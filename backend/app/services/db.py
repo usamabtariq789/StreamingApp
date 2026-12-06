@@ -58,6 +58,18 @@ class VideoRepository(ABC):
     def delete_comment(self, video_id: str, comment_id: str) -> bool:
         """Delete a comment and decrement the video's comments_count."""
 
+    @abstractmethod
+    def create_user(self, user_doc: Dict[str, Any]) -> Dict[str, Any]:
+        """Persist a new user record."""
+
+    @abstractmethod
+    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        """Fetch a user by lowercase email."""
+
+    @abstractmethod
+    def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch a user by ID."""
+
 
 class LocalJsonRepository(VideoRepository):
     """Thread-safe local JSON file store for zero-cost local development and testing."""
@@ -67,7 +79,7 @@ class LocalJsonRepository(VideoRepository):
         self._lock = threading.Lock()
         self._data_file.parent.mkdir(parents=True, exist_ok=True)
         if not self._data_file.exists():
-            self._write_raw({"videos": {}, "comments": {}})
+            self._write_raw({"videos": {}, "comments": {}, "users": {}})
 
     def _read_raw(self) -> Dict[str, Any]:
         with self._data_file.open("r", encoding="utf-8") as fh:
@@ -205,6 +217,29 @@ class LocalJsonRepository(VideoRepository):
             self._write_raw(data)
             return True
 
+    def create_user(self, user_doc: Dict[str, Any]) -> Dict[str, Any]:
+        with self._lock:
+            data = self._read_raw()
+            users = data.setdefault("users", {})
+            users[user_doc["id"]] = user_doc
+            self._write_raw(data)
+            return dict(user_doc)
+
+    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        target = email.strip().lower()
+        with self._lock:
+            data = self._read_raw()
+            for user in data.get("users", {}).values():
+                if user.get("email", "").lower() == target:
+                    return dict(user)
+            return None
+
+    def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            data = self._read_raw()
+            user = data.get("users", {}).get(user_id)
+            return dict(user) if user else None
+
 
 class CosmosRepository(VideoRepository):
     """Azure Cosmos DB for NoSQL repository implementation."""
@@ -221,6 +256,10 @@ class CosmosRepository(VideoRepository):
         self._comments = self._db.create_container_if_not_exists(
             id="comments",
             partition_key=PartitionKey(path="/video_id"),
+        )
+        self._users = self._db.create_container_if_not_exists(
+            id="users",
+            partition_key=PartitionKey(path="/id"),
         )
 
     def create_video(self, video_doc: Dict[str, Any]) -> Dict[str, Any]:
@@ -341,6 +380,26 @@ class CosmosRepository(VideoRepository):
             video["comments_count"] = max(0, int(video.get("comments_count", 0)) - 1)
             self._videos.replace_item(item=video["id"], body=video)
         return True
+
+    def create_user(self, user_doc: Dict[str, Any]) -> Dict[str, Any]:
+        return self._users.create_item(body=user_doc)
+
+    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        target = email.strip().lower()
+        items = list(
+            self._users.query_items(
+                query="SELECT * FROM c WHERE c.email = @email",
+                parameters=[{"name": "@email", "value": target}],
+                enable_cross_partition_query=True,
+            )
+        )
+        return items[0] if items else None
+
+    def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        try:
+            return self._users.read_item(item=user_id, partition_key=user_id)
+        except cosmos_exceptions.CosmosResourceNotFoundError:
+            return None
 
 
 @lru_cache()
