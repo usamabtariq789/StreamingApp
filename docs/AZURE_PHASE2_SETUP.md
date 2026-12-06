@@ -81,13 +81,13 @@ Follow these steps in the **Azure Portal** (keep everything in **one region**, e
 
 ---
 
-## 7. Azure Static Web Apps (Frontend)
-1. Search **Static Web Apps** → **+ Create**:
-   - Resource group: `rg-clipstream`, Name: `clipstream-web`, Plan type: **Free**.
-   - Source: **Other** (since our custom GitHub Actions workflow `.github/workflows/deploy.yml` builds with `VITE_*` variables).
-2. Once created, click **Manage deployment token** and copy it → GitHub Secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
-3. Copy the Static Web App URL (`https://<name>.azurestaticapps.net`) and add it to:
-   - **Container App → `CORS_ORIGINS`**
+## 7. Frontend Hosting: Azure Storage Static Website (`$web` Container)
+*(Note: Because university Azure for Students region policies may restrict Azure Static Web Apps regions, hosting in your Storage Account's `$web` container in `Germany West Central` implements the Static Content Hosting pattern at \$0.)*
+
+1. Open **`clipstreamstore`** → **Data management** → **Static website** → **Enabled**.
+2. Set both **Index document name** and **Error document path** to `index.html` → **Save**.
+3. Copy your **Primary endpoint** (`https://clipstreamstore.z1.web.core.windows.net`) and update **`CORS_ORIGINS`** on `clipstream-api` to:
+   `http://localhost:5173,https://clipstreamstore.z1.web.core.windows.net`
 
 ---
 
@@ -95,14 +95,12 @@ Follow these steps in the **Azure Portal** (keep everything in **one region**, e
 In your GitHub repo (`usamabtariq789/StreamingApp`) → **Settings** → **Secrets and variables** → **Actions**:
 
 ### Secrets
-1. `AZURE_STATIC_WEB_APPS_API_TOKEN` — token from Step 7.
-2. `AZURE_CREDENTIALS` — create a Service Principal in **Azure Cloud Shell** (`az ad sp create-for-rbac --name "clipstream-github-cd" --role contributor --scopes /subscriptions/<SUBSCRIPTION_ID>/resourceGroups/rg-clipstream --json-auth`) and paste the JSON output.
+1. `AZURE_STORAGE_CONNECTION_STRING` — your `clipstreamstore` connection string (deploys `frontend/dist` to `$web`).
+2. *(Optional, only if Entra Service Principal is permitted)* `AZURE_CREDENTIALS` — enables `AZURE_BACKEND_DEPLOY_ENABLED=true`.
 
 ### Variables
 * `AZURE_DEPLOY_ENABLED` = `true`
-* `AZURE_RESOURCE_GROUP` = `rg-clipstream`
-* `AZURE_CONTAINER_APP_NAME` = `clipstream-api`
-* `VITE_API_BASE_URL` = `https://<your-container-app-url>`
+* `VITE_API_BASE_URL` = `https://clipstream-api.whitewave-f58c5dea.germanywestcentral.azurecontainerapps.io`
 * `VITE_AUTH_MODE` = `jwt`
 
-Push to `main` (or trigger **CD - Package & Deploy to Azure** manually) to run automated tests, build the Docker image to GHCR, and deploy both services to Azure!
+Push to `main` (or trigger **CD - Package & Deploy to Azure** manually) to run tests, push the backend image to GHCR, and publish the frontend to `https://clipstreamstore.z1.web.core.windows.net/`!
