@@ -40,17 +40,19 @@ After recording the baseline metrics, we integrate three zero-cost backend optim
 3. **Observability Headers (`X-Process-Time-Ms`, `X-Cache`, `X-App-Revision`):**
    * Exposes server execution duration, cache status, and deployed CI/CD revision directly in HTTP response headers for easy verification in `scripts/load_test.py` and Chrome DevTools during the 5-minute demo.
 
-### Before vs. After Results Table *(Baseline captured on `rev-4`, `150` reqs @ concurrency `25`)*
+### Before vs. After Results Table *(`150` reqs @ concurrency `25`, `rev-4` vs. `rev-5`)*
 
-| Metric | Baseline (Before) | Optimized (After Cache-Aside + GZip) | Improvement |
+| Metric | Baseline (Before, `rev-4`) | Optimized (After Cache-Aside + GZip, `rev-5`) | Improvement |
 | :--- | :---: | :---: | :---: |
-| **Warm-up / Cold Start (`0 → 1`)** | `7580.8 ms` | *Re-run after deploy* | — |
-| **`p50` Latency (ms)** | `244.32 ms` | *Re-run after deploy* | *TBD* |
-| **`p95` Latency (ms)** | `1516.03 ms` | *Re-run after deploy* | *TBD* |
-| **`p99` Latency (ms)** | `1658.15 ms` | *Re-run after deploy* | *TBD* |
-| **Mean Latency (ms)** | `482.42 ms` | *Re-run after deploy* | *TBD* |
-| **Throughput (req/sec)** | `49.27 req/sec` | *Re-run after deploy* | *TBD* |
-| **Cosmos DB RUs on Feed Reads** | ~3–10 RUs/req (`X-Cache: NONE`) | 0 RUs on `X-Cache: HIT` | ~95%+ reduction |
+| **Warm-up / First Request** | `7580.8 ms` *(cold start `0 → 1`)* | `880.1 ms` *(`X-Cache: MISS`, warm)* | — |
+| **Total Benchmark Time** | `3.04 s` | `1.69 s` | **44.4% faster** |
+| **Throughput (req/sec)** | `49.27 req/sec` | `88.88 req/sec` | **+80.4%** |
+| **Mean Latency (ms)** | `482.42 ms` | `259.82 ms` | **-46.1%** |
+| **`p50` Latency (ms)** | `244.32 ms` | `197.80 ms` | **-19.0%** |
+| **`p95` Latency (ms)** | `1516.03 ms` | `570.57 ms` | **-62.4%** |
+| **`p99` Latency (ms)** | `1658.15 ms` | `576.09 ms` | **-65.3%** |
+| **Avg Server Processing Time** | *Not instrumented* | `1.76 ms` (`X-Process-Time-Ms`) | — |
+| **Cache & Compression** | `X-Cache: NONE`, `Encoding: none` | `X-Cache: HIT (150/150)`, `Encoding: gzip (150/150)` | **0 Cosmos RUs on hits** |
 
 ---
 
