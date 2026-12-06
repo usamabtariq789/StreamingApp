@@ -20,7 +20,7 @@ export default function UploadPage() {
   const [tagsRaw, setTagsRaw] = useState('')
   const [file, setFile] = useState(null)
   const [progress, setProgress] = useState(0)
-  const [stage, setStage] = useState('idle') // idle | uploading | finalizing | done
+  const [stage, setStage] = useState('idle') // idle | uploading | finalizing | done | queued
   const [error, setError] = useState('')
 
   if (!isAuthenticated) {
@@ -109,10 +109,15 @@ export default function UploadPage() {
       await uploadVideoToSasUrl(initRes.upload_url, file, (pct) => setProgress(pct))
 
       setStage('finalizing')
-      await completeVideoUpload(initRes.video_id, headers)
+      const completed = await completeVideoUpload(initRes.video_id, headers)
 
-      setStage('done')
-      setTimeout(() => navigate('/'), 900)
+      if (completed.status === 'processing') {
+        setStage('queued')
+        setTimeout(() => navigate('/my-videos'), 1200)
+      } else {
+        setStage('done')
+        setTimeout(() => navigate('/'), 900)
+      }
     } catch (err) {
       setError(err.message || 'Upload failed.')
       setStage('idle')
@@ -194,6 +199,7 @@ export default function UploadPage() {
                   {stage === 'uploading' && 'Uploading directly to storage...'}
                   {stage === 'finalizing' && 'Finalizing video metadata...'}
                   {stage === 'done' && 'Published! Redirecting to feed...'}
+                  {stage === 'queued' && 'Queued for FFmpeg processing! Redirecting to My Videos...'}
                 </span>
                 <span className="font-semibold">{progress}%</span>
               </div>
@@ -203,10 +209,10 @@ export default function UploadPage() {
                   style={{ width: `${progress}%` }}
                 />
               </div>
-              {stage === 'done' && (
+              {(stage === 'done' || stage === 'queued') && (
                 <div className="flex items-center gap-1.5 text-xs text-emerald-400">
                   <CheckCircle2 className="h-4 w-4" />
-                  Upload complete!
+                  {stage === 'queued' ? 'Queued for media conversion!' : 'Upload complete!'}
                 </div>
               )}
             </div>

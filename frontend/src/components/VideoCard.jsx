@@ -113,6 +113,7 @@ export default function VideoCard({ video, onTagClick, onUpdated }) {
         {video.video_url ? (
           <video
             src={video.video_url}
+            poster={video.thumbnail_url || undefined}
             controls
             playsInline
             preload="metadata"

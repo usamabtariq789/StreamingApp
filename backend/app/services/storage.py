@@ -24,15 +24,24 @@ class StorageService(ABC):
 
     @abstractmethod
     def get_read_url(self, blob_name: str, processed_blob_name: Optional[str] = None) -> Optional[str]:
-        """Generate a playable URL for a ready video."""
+        """Generate a playable URL for a published video."""
+
+    @abstractmethod
+    def get_thumbnail_url(self, thumbnail_blob_name: Optional[str]) -> Optional[str]:
+        """Generate a read URL for a generated thumbnail image."""
 
     @abstractmethod
     def blob_exists(self, blob_name: str) -> bool:
         """Verify that an uploaded blob exists in raw storage."""
 
     @abstractmethod
-    def delete_blob(self, blob_name: str, processed_blob_name: Optional[str] = None) -> None:
-        """Delete raw and processed blobs if present."""
+    def delete_blob(
+        self,
+        blob_name: str,
+        processed_blob_name: Optional[str] = None,
+        thumbnail_blob_name: Optional[str] = None,
+    ) -> None:
+        """Delete raw, processed, and thumbnail blobs if present."""
 
     @abstractmethod
     def enqueue_processing_job(self, payload: Dict[str, Any]) -> None:
@@ -60,11 +69,24 @@ class LocalStorageService(StorageService):
             return None
         return f"{self._public_api_base_url}/local-media/{Path(target).name}"
 
+    def get_thumbnail_url(self, thumbnail_blob_name: Optional[str]) -> Optional[str]:
+        if not thumbnail_blob_name:
+            return None
+        safe_name = Path(thumbnail_blob_name).name
+        if not (self._blobs_dir / safe_name).is_file():
+            return None
+        return f"{self._public_api_base_url}/local-media/{safe_name}"
+
     def blob_exists(self, blob_name: str) -> bool:
         return (self._blobs_dir / Path(blob_name).name).is_file()
 
-    def delete_blob(self, blob_name: str, processed_blob_name: Optional[str] = None) -> None:
-        for candidate in {blob_name, processed_blob_name}:
+    def delete_blob(
+        self,
+        blob_name: str,
+        processed_blob_name: Optional[str] = None,
+        thumbnail_blob_name: Optional[str] = None,
+    ) -> None:
+        for candidate in {blob_name, processed_blob_name, thumbnail_blob_name}:
             if not candidate:
                 continue
             target = self._blobs_dir / Path(candidate).name
@@ -142,24 +164,47 @@ class AzureBlobStorageService(StorageService):
             f"{container}/{target_blob}?{sas_token}"
         )
 
+    def get_thumbnail_url(self, thumbnail_blob_name: Optional[str]) -> Optional[str]:
+        if not thumbnail_blob_name:
+            return None
+        expiry = datetime.now(timezone.utc) + timedelta(minutes=max(60, self._sas_expiry_minutes))
+        sas_token = generate_blob_sas(
+            account_name=self._account_name,
+            container_name=self._processed_container,
+            blob_name=thumbnail_blob_name,
+            account_key=self._account_key,
+            permission=BlobSasPermissions(read=True),
+            expiry=expiry,
+        )
+        return (
+            f"https://{self._account_name}.blob.core.windows.net/"
+            f"{self._processed_container}/{thumbnail_blob_name}?{sas_token}"
+        )
+
     def blob_exists(self, blob_name: str) -> bool:
         blob_client = self._blob_service.get_blob_client(
             container=self._raw_container, blob=blob_name
         )
         return blob_client.exists()
 
-    def delete_blob(self, blob_name: str, processed_blob_name: Optional[str] = None) -> None:
+    def delete_blob(
+        self,
+        blob_name: str,
+        processed_blob_name: Optional[str] = None,
+        thumbnail_blob_name: Optional[str] = None,
+    ) -> None:
         raw_client = self._blob_service.get_blob_client(
             container=self._raw_container, blob=blob_name
         )
         if raw_client.exists():
             raw_client.delete_blob()
-        if processed_blob_name:
-            proc_client = self._blob_service.get_blob_client(
-                container=self._processed_container, blob=processed_blob_name
-            )
-            if proc_client.exists():
-                proc_client.delete_blob()
+        for target_blob in (processed_blob_name, thumbnail_blob_name):
+            if target_blob:
+                proc_client = self._blob_service.get_blob_client(
+                    container=self._processed_container, blob=target_blob
+                )
+                if proc_client.exists():
+                    proc_client.delete_blob()
 
     def enqueue_processing_job(self, payload: Dict[str, Any]) -> None:
         queue_client = QueueClient.from_connection_string(

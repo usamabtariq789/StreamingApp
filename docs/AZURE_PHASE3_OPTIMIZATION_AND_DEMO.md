@@ -106,3 +106,30 @@ After recording the baseline metrics, we integrate three zero-cost backend optim
 * **[1:45 – 2:45] Azure Portal Backend Activity:** Show `rg-clipstream` resources (`clipstream-api`, `clipstream-cosmos`, `clipstreamstore`), **Cosmos DB Data Explorer** records (`videos`, `comments`, `users`), and **Container App Log Stream** showing live requests.
 * **[2:45 – 3:55] Optimization & Auto-Scaling Proof:** Run `scripts/load_test.py` live (or show live terminal output + DevTools headers `X-Cache: MISS` → `X-Cache: HIT`, `X-Process-Time-Ms`, `Content-Encoding: gzip`) alongside the **Container App Replicas** view scaling up.
 * **[3:55 – 4:45] CI/CD Pipeline:** Show GitHub Actions (`test` → `publish-backend-image` → `deploy-backend-azure` via OIDC + `deploy-frontend-azure`) and `/health` returning `X-App-Revision`. **Stop before 5:00.**
+
+---
+
+## 6. Deploying the Async FFmpeg Media Worker (`clipstream-worker`)
+
+Follow these steps after pushing `worker/` to `main`:
+
+1. **Make GHCR Package Public:**
+   * Open `github.com/usamabtariq789?tab=packages` → click **`clipstream-worker`** → **Package settings** → **Change visibility → Public**.
+2. **Create `clipstream-worker` Container App (`rg-clipstream`, `env-clipstream`):**
+   * Search **Container Apps** → **+ Create** → **Container App**.
+   * **Resource group:** `rg-clipstream`, **Name:** `clipstream-worker`, **Region:** `Germany West Central`, **Container Apps environment:** select existing **`env-clipstream`**.
+   * **Container:** Image source **Other registries** (`Public`), Registry: `ghcr.io`, Image: `usamabtariq789/clipstream-worker:latest`, **CPU/Memory:** `0.25 CPU cores, 0.5 Gi memory`.
+   * **Environment variables** (same values as `clipstream-api`):
+     * `AZURE_STORAGE_CONNECTION_STRING`
+     * `AZURE_COSMOS_ENDPOINT`, `AZURE_COSMOS_KEY`, `AZURE_COSMOS_DATABASE=clipstream`
+     * `AZURE_BLOB_RAW_CONTAINER=raw-videos`, `AZURE_BLOB_PROCESSED_CONTAINER=processed-videos`
+     * `AZURE_QUEUE_NAME=video-jobs`
+   * **Ingress:** **Unchecked / Disabled** *(background queue worker — no public HTTP port)*.
+   * Click **Review + create** → **Create**.
+3. **Configure Queue-Driven Auto-Scaling (`0 → 2`):**
+   * Open `clipstream-worker` → **App → Scale** → **Min replicas = `0`**, **Max replicas = `2`**.
+   * Click **+ Add** scale rule → Name: `queue-scaler`, Type: **Azure Queue**, Queue name: `video-jobs`, Queue length: `1`, Connection string: your `AZURE_STORAGE_CONNECTION_STRING` → **Save as a new revision**.
+4. **Enable Async Worker in `clipstream-api`:**
+   * Open **`clipstream-api` → App → Containers → Environment variables** → set `ENABLE_ASYNC_WORKER` = **`true`** → **Save as a new revision**.
+5. **Enable Automated Worker CD in GitHub Variables (Optional):**
+   * Add `AZURE_WORKER_DEPLOY_ENABLED` = `true` and `AZURE_WORKER_APP_NAME` = `clipstream-worker` in GitHub Repository Variables.

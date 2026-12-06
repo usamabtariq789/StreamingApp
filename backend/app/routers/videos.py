@@ -36,11 +36,13 @@ def _to_video_out(
     liked_by = doc.get("liked_by", [])
     liked_by_me = bool(current_user and current_user.id in liked_by)
     video_url = None
+    thumbnail_url = None
     if doc.get("status") == "published":
         video_url = storage.get_read_url(
             blob_name=doc["blob_name"],
             processed_blob_name=doc.get("processed_blob_name"),
         )
+        thumbnail_url = storage.get_thumbnail_url(doc.get("thumbnail_blob_name"))
     return VideoOut(
         id=doc["id"],
         title=doc["title"],
@@ -50,6 +52,7 @@ def _to_video_out(
         creator_name=doc["creator_name"],
         status=doc["status"],
         video_url=video_url,
+        thumbnail_url=thumbnail_url,
         likes_count=len(liked_by),
         liked_by_me=liked_by_me,
         comments_count=int(doc.get("comments_count", 0)),
@@ -158,6 +161,7 @@ async def init_video_upload(
         "creator_name": user.name,
         "blob_name": blob_name,
         "processed_blob_name": None,
+        "thumbnail_blob_name": None,
         "content_type": payload.content_type,
         "file_size_bytes": payload.file_size_bytes,
         "status": "uploading",
@@ -296,7 +300,11 @@ async def delete_video(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the creator or an Admin can delete this video.",
         )
-    storage.delete_blob(doc["blob_name"], doc.get("processed_blob_name"))
+    storage.delete_blob(
+        doc["blob_name"],
+        doc.get("processed_blob_name"),
+        doc.get("thumbnail_blob_name"),
+    )
     db.delete_video(video_id)
     cache.clear()
     return {"status": "deleted", "video_id": video_id}

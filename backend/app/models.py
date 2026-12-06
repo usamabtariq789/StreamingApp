@@ -95,6 +95,7 @@ class VideoOut(BaseModel):
     creator_name: str
     status: str
     video_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
     likes_count: int
     liked_by_me: bool
     comments_count: int
