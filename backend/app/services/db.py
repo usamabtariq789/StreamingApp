@@ -248,7 +248,10 @@ class CosmosRepository(VideoRepository):
         if not endpoint or not key:
             raise RuntimeError("AZURE_COSMOS_ENDPOINT and AZURE_COSMOS_KEY must be set.")
         self._client = CosmosClient(endpoint, credential=key)
-        self._db = self._client.create_database_if_not_exists(id=database_name)
+        self._db = self._client.create_database_if_not_exists(
+            id=database_name,
+            offer_throughput=400,
+        )
         self._videos = self._db.create_container_if_not_exists(
             id="videos",
             partition_key=PartitionKey(path="/id"),
